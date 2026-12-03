@@ -39,8 +39,10 @@ jobs:
           PROJECT_DIR=$(dirname "$PUBSPEC")
           cd "$PROJECT_DIR"
 
+                    flutter create --platforms=android .
           flutter pub get
           flutter build apk --release
+
 
           mkdir -p "$GITHUB_WORKSPACE/output"
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/output/BIBLIA-360.apk"
