@@ -2,9 +2,10 @@
 name: Compilar BIBLIA 360
 
 on:
-  push:
-    branches: [ "main" ]
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
   build:
@@ -14,53 +15,96 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Descomprimir proyecto Flutter
+      - name: Descomprimir proyecto
         run: |
           mkdir -p extracted
-          ZIP_FILE=$(find . -type f -iname "biblia_360_android_v0_3_corregido.zip" -print -quit)
-
-          if [ -z "$ZIP_FILE" ]; then
-            echo "No se encontró el ZIP"
-            exit 1
-          fi
-
-          unzip -q "$ZIP_FILE" -d extracted
-
-          PUBSPEC=$(find extracted -type f -name pubspec.yaml -print -quit)
-
-          if [ -z "$PUBSPEC" ]; then
+          unzip -q biblia_360_android_v0_3_corregido.zip -d extracted
+          PROJECT_DIR=$(find extracted -name pubspec.yaml -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
             echo "No se encontró pubspec.yaml"
             exit 1
           fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
-          PROJECT_DIR=$(dirname "$PUBSPEC")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+      - name: Convertir Biblia RV1909
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import html
+          import os
 
-      - name: Configurar Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+          project = os.environ["PROJECT_DIR"]
+          source = "rv1909.json"
+          books_file = os.path.join(project, "assets/data/books.json")
+          output = os.path.join(project, "assets/data/sample_verses.json")
 
-      - name: Instalar Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
+          with open(source, encoding="utf-8") as f:
+              data = json.load(f)
 
-      - name: Generar carpeta Android
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: flutter create --platforms=android .
+          if isinstance(data, dict):
+              data = data.get("verses", data.get("data", []))
 
-      - name: Instalar dependencias
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: flutter pub get
+          with open(books_file, encoding="utf-8") as f:
+              books = json.load(f)
 
-      - name: Compilar BIBLIA 360
-        working-directory: ${{ env.PROJECT_DIR }}
+          valid_books = {b["name"] for b in books}
+          verses = []
+          errors = 0
+
+          for item in data:
+              title = item.get("title", "")
+              match = re.match(r"^(.*)\s+(\d+):(\d+)$", title)
+
+              if not match or not item.get("content"):
+                  continue
+
+              book, chapter, verse = match.groups()
+
+              if book not in valid_books:
+                  errors += 1
+                  continue
+
+              content = re.sub(
+                  r"<sup\b[^>]*>.*?</sup>",
+                  "",
+                  item["content"],
+                  flags=re.I | re.S
+              )
+              content = re.sub(r"<[^>]+>", "", content)
+              content = html.unescape(content)
+              content = " ".join(content.split())
+
+              if content:
+                  verses.append({
+                      "book": book,
+                      "chapter": int(chapter),
+                      "verse": int(verse),
+                      "translation": "RV1909",
+                      "text": content
+                  })
+
+          if not verses:
+              raise Exception("No se encontraron versículos válidos.")
+
+          with open(output, "w", encoding="utf-8") as f:
+              json.dump(verses, f, ensure_ascii=False, indent=2)
+
+          print("Versículos convertidos:", len(verses))
+          print("Registros con libro no reconocido:", errors)
+          PY
+
+      - name: Preparar Android
+        run: |
+          java -version
+          flutter create --platforms=android .
+          flutter pub get
+
+      - name: Compilar APK
         run: flutter build apk --release
 
       - name: Guardar APK
         uses: actions/upload-artifact@v4
         with:
           name: BIBLIA-360-APK
-          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
