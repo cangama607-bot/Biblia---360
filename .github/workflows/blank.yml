@@ -33,12 +33,17 @@ jobs:
           import re
           import html
           import os
+          from pathlib import Path
 
           project = os.environ["PROJECT_DIR"]
-          source =           from pathlib import Path
-          matches = [p for p in Path(".").rglob("*") if p.is_file() and p.name.lower() == "rv1909.json"]
+          matches = [
+              p for p in Path(".").rglob("rv1909.json")
+              if p.is_file()
+          ]
+
           if not matches:
-              raise FileNotFoundError("No se encontró rv1909.json en el repositorio")
+              raise FileNotFoundError("No se encontró rv1909.json")
+
           source = str(matches[0])
           books_file = os.path.join(project, "assets/data/books.json")
           output = os.path.join(project, "assets/data/sample_verses.json")
@@ -57,8 +62,7 @@ jobs:
           errors = 0
 
           for item in data:
-              title = item.get("title", "")
-              match = re.match(r"^(.*)\s+(\d+):(\d+)$", title)
+              match = re.match(r"^(.*)\s+(\d+):(\d+)$", item.get("title", ""))
 
               if not match or not item.get("content"):
                   continue
@@ -69,13 +73,7 @@ jobs:
                   errors += 1
                   continue
 
-              content = re.sub(
-                  r"<sup\b[^>]*>.*?</sup>",
-                  "",
-                  item["content"],
-                  flags=re.I | re.S
-              )
-              content = re.sub(r"<[^>]+>", "", content)
+              content = re.sub(r"<[^>]+>", "", item["content"])
               content = html.unescape(content)
               content = " ".join(content.split())
 
@@ -95,8 +93,9 @@ jobs:
               json.dump(verses, f, ensure_ascii=False, indent=2)
 
           print("Versículos convertidos:", len(verses))
-          print("Registros con libro no reconocido:", errors)
+          print("Libros no reconocidos:", errors)
           PY
+
 
       - name: Preparar Android
         run: |
