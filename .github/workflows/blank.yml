@@ -35,7 +35,11 @@ jobs:
           import os
 
           project = os.environ["PROJECT_DIR"]
-          source = "rv1909.json"
+          source =           from pathlib import Path
+          matches = [p for p in Path(".").rglob("*") if p.is_file() and p.name.lower() == "rv1909.json"]
+          if not matches:
+              raise FileNotFoundError("No se encontró rv1909.json en el repositorio")
+          source = str(matches[0])
           books_file = os.path.join(project, "assets/data/books.json")
           output = os.path.join(project, "assets/data/sample_verses.json")
 
